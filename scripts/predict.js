@@ -45,7 +45,10 @@ const DEFAULT_MODEL = 'claude-haiku-4-5';
 function fieldCodes(matches) {
   const set = new Set();
   for (const day of (matches && matches.dayMatches) || []) {
-    for (const m of day || []) { if (m.a) set.add(m.a); if (m.b) set.add(m.b); }
+    for (const m of day || []) {
+      if (m.a) set.add(m.a);
+      if (m.b) set.add(m.b);
+    }
   }
   return [...set];
 }

@@ -122,8 +122,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          # Default ref: on a pull request this is the merge result, the same tree the
+          # smoke test measured coverage on, so line numbers and coverage agree.
           fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
       - name: Set up Node
@@ -144,53 +145,6 @@ jobs:
         with:
           name: coverage
           path: coverage
-
-      # A PR analysis needs an analysis of its base branch. The first PR into a new
-      # project (this repository's Sonar onboarding) has none, so it is scanned once
-      # under the base branch name first, as rust-cli-sonar-pr.yml's
-      # bootstrap-base-branch does. Once main has been analysed this never runs.
-      - name: Check SonarQube has the base branch
-        id: base-branch
-        if: github.event_name == 'pull_request'
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_HOST_URL: https://sonarqube.blackflag.design
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          set -euo pipefail
-          body="$RUNNER_TEMP/sonar-branches.json"
-          status=$(curl -sS -o "$body" -w '%{http_code}' --connect-timeout 5 --max-time 15 \
-            -u "${SONAR_TOKEN}:" "${SONAR_HOST_URL%/}/api/project_branches/list?project=mundial")
-          case "$status" in
-            200)
-              if jq -e --arg b "$BASE_REF" '.branches[]? | select(.name == $b and .analysisDate != null)' "$body" >/dev/null; then
-                echo "bootstrap=false" >> "$GITHUB_OUTPUT"
-              else
-                echo "bootstrap=true" >> "$GITHUB_OUTPUT"
-              fi
-              ;;
-            404)
-              echo "bootstrap=true" >> "$GITHUB_OUTPUT"
-              ;;
-            *)
-              echo "SonarQube branch list returned HTTP ${status}; cannot tell whether ${BASE_REF} has been analysed." >&2
-              exit 1
-              ;;
-          esac
-
-      - name: SonarQube base branch bootstrap scan
-        if: github.event_name == 'pull_request' && steps.base-branch.outputs.bootstrap == 'true'
-        uses: SonarSource/sonarqube-scan-action@7006c4492b2e0ee0f816d36501671557c97f5995 # v8.1.0
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_HOST_URL: https://sonarqube.blackflag.design
-        with:
-          args: >-
-            -Dsonar.branch.name=${{ github.base_ref }}
-            -Dsonar.scm.revision=${{ github.event.pull_request.head.sha }}
-            -Dsonar.javascript.node.maxspace=4096
-            -Dsonar.qualitygate.wait=true
-            -Dsonar.qualitygate.timeout=300
 
       - name: SonarQube scan (pull request)
         if: github.event_name == 'pull_request'

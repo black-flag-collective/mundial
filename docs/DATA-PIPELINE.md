@@ -13,7 +13,7 @@ bracket current — and the guarantees that keep that data accurate.
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
 │  GitHub Action: "Update match data"  (.github/workflows/update-data.yml)  │
-│  cron */30 + manual dispatch                                              │
+│  manual dispatch only (schedule removed after the tournament)             │
 │                                                                           │
 │   node scripts/update-data.js                                            │
 │     → provider chain finds WC2026 results (first available source wins):  │
@@ -185,7 +185,7 @@ There are **two** workflows that can deploy:
 | Workflow | Trigger | Deploys |
 |----------|---------|---------|
 | `fly.yml` ("Deploy to Fly.io") | `push` to `main`, manual | code changes (PR merges) |
-| `update-data.yml` ("Update match data") | cron / manual | data changes — deploys **itself** |
+| `update-data.yml` ("Update match data") | manual | pushes a change to `data-correction`; merging that pull request deploys |
 
 **Why the updater deploys itself instead of relying on its commit:**
 A commit pushed by a workflow using the default `GITHUB_TOKEN` **does not trigger

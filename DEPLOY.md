@@ -108,7 +108,9 @@ fly deploy
 ## How live score updates work
 
 - The score updater runs as a **scheduled GitHub Action**
-  (`.github/workflows/update-data.yml`, every 30 min), **not** in the web server.
+  (`.github/workflows/update-data.yml`), **not** in the web server. Its schedule was
+  removed when the tournament ended; it now runs by hand and puts a change on the
+  `data-correction` branch for a pull request.
 - It runs the Claude agent in `scripts/update-data.js`, which web-searches for the
   latest WC2026 results and patches `data/matches.json`. Merges are additive —
   confirmed `FT` scores are never overwritten.

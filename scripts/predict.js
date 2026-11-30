@@ -17,6 +17,8 @@
  * (300000=5m), X_PREDICT_RATE_MS (15000), X_PREDICT_DAILY_CAP (500).
  */
 
+const { outermostBraces } = require('./json-text');
+
 const SYSTEM = [
   'You are the Buzz Oracle, a measured, data-grounded football analyst for a 2026',
   'FIFA World Cup tracker. You are given three kinds of signal:',
@@ -113,10 +115,10 @@ function signatureOf(buzz) {
  */
 function parsePrediction(text, validCodes) {
   if (!text) return null;
-  const m = String(text).match(/\{[\s\S]*\}/);
-  if (!m) return null;
+  const json = outermostBraces(String(text));
+  if (!json) return null;
   let o;
-  try { o = JSON.parse(m[0]); } catch { return null; }
+  try { o = JSON.parse(json); } catch { return null; }
   if (!o || !o.champion) return null;
   const champion = String(o.champion).toUpperCase().slice(0, 4);
   if (validCodes && validCodes.length && !validCodes.includes(champion)) return null;

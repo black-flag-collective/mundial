@@ -273,10 +273,10 @@ function createTrendsPoller({ log = console, woeids, engine } = {}) {
     stats.enabled = true;
     stats.lastEvent = 'starting…';
     const run = () => cycle().catch((e) => { stats.errors++; stats.lastEvent = 'cycle error: ' + e.message; log.error('[x-trends]', e.message); });
-    run();
+    void run();
     const id = setInterval(() => {
       if (signal && signal.aborted) { clearInterval(id); return; }
-      run();
+      void run();
     }, INTERVAL);
     if (id.unref) id.unref();
     if (signal && signal.addEventListener) {

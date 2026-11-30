@@ -551,7 +551,7 @@ function createCountsPoller({ engine, log = console, context } = {}) {
         stats.nextPollMs = null;
       });
     }
-    tick();
+    void tick();
   }
 
   return { start, stats: () => ({ ...stats }), cycle, activeTeamCodes, liveContext: resolveContext };

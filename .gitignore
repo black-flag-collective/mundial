@@ -15,3 +15,6 @@ ds-bundle/
 .design-sync/learnings/
 .design-sync/.cache/
 .design-sync/node_modules
+
+# Test coverage (c8 lcov for SonarQube)
+coverage/

@@ -5,6 +5,20 @@ on:
   push:
     branches:
       - main
+    # The hourly data bot only rewrites data/*.json. Its pushes use GITHUB_TOKEN,
+    # which starts no workflows today; this keeps a data-only push from running
+    # CI and a Sonar scan for files Sonar excludes, should that ever change.
+    paths-ignore:
+      - "data/**"
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   smoke-test:
@@ -23,8 +37,17 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run smoke test
-        run: npm test
+      # Same tests as `npm test`, measured by c8 so SonarQube gets real coverage.
+      - name: Run smoke test with coverage
+        run: npm run test:coverage
+
+      - name: Upload coverage for SonarQube
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 7
 
   ui-package:
     name: UI package (typecheck + build)
@@ -51,3 +74,44 @@ jobs:
       - name: Build
         run: npm run build
         working-directory: packages/mundial-ui
+
+  sonar:
+    name: Sonar
+    needs:
+      - smoke-test
+    if: ${{ (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'push' && github.ref_name == 'main') }}
+    uses: black-flag-collective/action-workflows/.github/workflows/sonar-scan.yml@2064f3add1027940c47aa018ebf474822f786145
+    with:
+      # Public repository: GitHub-hosted runners only, never the self-hosted pool.
+      runner-labels-json: '["ubuntu-latest"]'
+      sonar-host-url: https://sonarqube.blackflag.design
+      fetch-depth: 0
+      checkout-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      scm-revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      use-pull-request-scan: ${{ github.event_name == 'pull_request' }}
+      pull-request-key: ${{ github.event.pull_request.number && format('{0}', github.event.pull_request.number) || '' }}
+      pull-request-branch: ${{ github.head_ref }}
+      pull-request-base: ${{ github.base_ref }}
+      branch-name: ${{ github.event_name == 'push' && github.ref_name || '' }}
+      coverage-artifacts-json: '[{"name":"coverage","path":"coverage"}]'
+      # The root app is plain JavaScript; only packages/mundial-ui is TypeScript,
+      # so install that package's dependencies for SonarJS's type-aware rules.
+      install-node-dependencies: "true"
+      node-install-command: npm --prefix packages/mundial-ui ci --ignore-scripts --no-audit --no-fund
+      issue-gate-scope: new-code
+      enforce-quality-gate: true
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  # Factory policy: every merging PR must pass Sonar. Secretless forks fail closed;
+  # bring their changes onto an authorized same-repository branch for analysis.
+  sonar-required:
+    name: Sonar required
+    needs: sonar
+    if: ${{ always() && ((github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'push' && github.ref_name == 'main')) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require successful Sonar analysis
+        env:
+          SONAR_RESULT: ${{ needs.sonar.result }}
+        run: test "$SONAR_RESULT" = success

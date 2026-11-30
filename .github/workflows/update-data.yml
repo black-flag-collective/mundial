@@ -8,15 +8,11 @@ name: Update match data
 # any score written in-process is lost. A commit to main also triggers the
 # Fly deploy workflow, so the live site picks up fresh data automatically.
 
+# The tournament ended on 19 July 2026 and the results are final, so the hourly
+# schedule is gone; run this by hand if a result is ever corrected. main now
+# requires the Sonar check on a pull request, so a direct push from this job is
+# refused: put a data correction in through a pull request.
 on:
-  schedule:
-    # Hourly at :17 (offset from mundial-buzz at :47 so the two repos never
-    # stack their runs or Fly deploys). Was every 30 minutes; hourly halves
-    # runner minutes and downstream Fly deploys. Reverting this single cron
-    # line to "*/30 * * * *" restores match-day freshness in one commit.
-    # Note: GitHub may delay scheduled runs under load, and disables schedules
-    # after 60 days of repo inactivity — fine for a tournament-length window.
-    - cron: "17 * * * *"
   workflow_dispatch: {}
 
 concurrency:

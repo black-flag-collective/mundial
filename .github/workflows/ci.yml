@@ -226,12 +226,16 @@ jobs:
   # bring their changes onto an authorized same-repository branch for analysis.
   sonar-required:
     name: Sonar required
-    needs: sonar
+    needs:
+      - smoke-test
+      - sonar
     if: ${{ always() && ((github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'push' && github.ref_name == 'main')) }}
     runs-on: ubuntu-latest
     steps:
       - name: Require successful Sonar analysis
         env:
           SONAR_RESULT: ${{ needs.sonar.result }}
+          TEST_RESULT: ${{ needs.smoke-test.result }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-        run: test "$SONAR_RESULT" = success || { test "$PR_AUTHOR" = "dependabot[bot]" && test "$SONAR_RESULT" = skipped; }
+        # A Dependabot skip counts only when the tests passed: a failed test job also skips Sonar.
+        run: test "$SONAR_RESULT" = success || { test "$PR_AUTHOR" = "dependabot[bot]" && test "$SONAR_RESULT" = skipped && test "$TEST_RESULT" = success; }

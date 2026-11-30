@@ -74,11 +74,7 @@ function detectPhase(matches) {
   const ftByRound = {};
   for (const day of days) {
     for (const m of day || []) {
-      if (isGroupCode(m.g) && !m.round) {
-        groupTotal++;
-        if (m.st === 'FT') groupFT++;
-        continue;
-      }
+      if (isGroupCode(m.g) && !m.round) { groupTotal++; if (m.st === 'FT') groupFT++; continue; }
       const r = roundKey(m);
       if (r) { (ftByRound[r] = ftByRound[r] || { ft: 0 }); if (m.st === 'FT') ftByRound[r].ft++; }
     }

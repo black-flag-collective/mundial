@@ -5,13 +5,13 @@ name: Update match data
 # back to the repo. Committing (rather than
 # writing to the server's local disk) is what makes updates PERSIST: Fly
 # machines have no volume and reset their filesystem on restart/redeploy, so
-# any score written in-process is lost. A commit to main also triggers the
-# Fly deploy workflow, so the live site picks up fresh data automatically.
+# any score written in-process is lost.
 
 # The tournament ended on 19 July 2026 and the results are final, so the hourly
 # schedule is gone; run this by hand if a result is ever corrected. main now
 # requires the Sonar check on a pull request, so a direct push from this job is
-# refused: put a data correction in through a pull request.
+# refused: a run that finds a change pushes it to the data-correction branch and
+# links the pull request to open. Merging that deploys through fly.yml.
 on:
   workflow_dispatch: {}
 
@@ -94,23 +94,7 @@ jobs:
           git config user.email "actions@github.com"
           git add data/matches.json data/projection.json
           git commit -m "chore(data): update match results"
-          git fetch origin main
-          git rebase origin/main
-          git push origin HEAD:main
+          git push --force origin HEAD:refs/heads/data-correction
           echo "committed=true" >> "$GITHUB_OUTPUT"
-
-      # The commit above is pushed with the default GITHUB_TOKEN, which by design
-      # does NOT trigger other workflows (GitHub blocks this to avoid recursive
-      # runs). That means the separate "Deploy to Fly.io" workflow (on: push) never
-      # fires for bot data commits, so fresh scores would sit in the repo but never
-      # reach the running Fly machine. We therefore deploy directly here whenever
-      # new data was committed.
-      - name: Set up flyctl
-        if: steps.commit.outputs.committed == 'true'
-        uses: superfly/flyctl-actions/setup-flyctl@master
-
-      - name: Deploy to Fly.io
-        if: steps.commit.outputs.committed == 'true'
-        run: flyctl deploy --remote-only
-        env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          echo "::notice::Data changed. Open a pull request from data-correction into main: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...data-correction?expand=1"
+          echo "Data changed. [Open a pull request from data-correction]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...data-correction?expand=1); merging it deploys the site." >> "$GITHUB_STEP_SUMMARY"

@@ -15,6 +15,7 @@
  */
 
 const { TEAM_CODES } = require('./team-codes');
+const { outermostBraces } = require('../json-text');
 
 /** Build the user prompt describing what still needs results (pure). */
 function buildPrompt(current) {
@@ -93,10 +94,10 @@ function parseResponseJson(text) {
   if (m) {
     try { return JSON.parse(m[1].trim()); } catch { /* fall through */ }
   }
-  // Fallback: look for a raw JSON object
-  const jsonM = text.match(/\{[\s\S]*"new_days"[\s\S]*\}/);
-  if (jsonM) {
-    try { return JSON.parse(jsonM[0]); } catch { /* fall through */ }
+  // Fallback: look for a raw JSON object that mentions "new_days"
+  const json = outermostBraces(text);
+  if (json?.includes('"new_days"')) {
+    try { return JSON.parse(json); } catch { /* fall through */ }
   }
   return null;
 }

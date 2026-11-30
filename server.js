@@ -546,7 +546,7 @@ const server = app.listen(PORT, () => {
 
     // Active-rule count + rate-limit headers, refreshed periodically.
     if (process.env.X_BEARER_TOKEN) {
-      refreshRulesStats();
+      void refreshRulesStats();
       setInterval(refreshRulesStats, 60000);
     }
   }

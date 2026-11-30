@@ -5,6 +5,20 @@ on:
   push:
     branches:
       - main
+    # The hourly data bot only rewrites data/*.json. Its pushes use GITHUB_TOKEN,
+    # which starts no workflows today; this keeps a data-only push from running
+    # CI and a Sonar scan for files Sonar excludes, should that ever change.
+    paths-ignore:
+      - "data/**"
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   smoke-test:
@@ -23,8 +37,17 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run smoke test
-        run: npm test
+      # Same tests as `npm test`, measured by c8 so SonarQube gets real coverage.
+      - name: Run smoke test with coverage
+        run: npm run test:coverage
+
+      - name: Upload coverage for SonarQube
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 7
 
   ui-package:
     name: UI package (typecheck + build)
@@ -51,3 +74,122 @@ jobs:
       - name: Build
         run: npm run build
         working-directory: packages/mundial-ui
+
+  # mundial is public, and GitHub does not let a public repository call the
+  # private black-flag-collective/action-workflows sonar-scan.yml. This job
+  # follows the inline scan in black-flag-collective/bfd-style-guide (the
+  # organization's other public repository) with the shared workflow's pinned
+  # scanner, JVM hardening and pull-request parameters.
+  sonar:
+    name: Sonar
+    needs:
+      - smoke-test
+    # Secretless fork PRs are skipped here, so "Sonar required" fails closed for them.
+    # Dependabot pull requests receive no repository secrets, so they cannot
+    # authenticate to SonarQube; Sonar required accepts that one skip.
+    if: ${{ (github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.user.login != 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref_name == 'main') }}
+    # Public repository: GitHub-hosted runners only, never the self-hosted pool.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Mitigate Java4Shell in scanner JVMs
+        run: |
+          # Protect both the bundled launcher and the scanner engine, preserving existing options.
+          printf '%s\n' "JAVA_TOOL_OPTIONS=${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }-XX:-UseBASE64Intrinsics" >> "$GITHUB_ENV"
+          printf '%s\n' "SONAR_SCANNER_JAVA_OPTS=${SONAR_SCANNER_JAVA_OPTS:+$SONAR_SCANNER_JAVA_OPTS }-XX:-UseBASE64Intrinsics" >> "$GITHUB_ENV"
+
+      - name: Install the verified scanner trust-store JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: 21.0.13+100000002.0.LTS
+
+      - name: Use a clean scanner trust store
+        run: |
+          # Both launcher and engine must use this store, even when the CLI bundles its own JRE.
+          store="$JAVA_HOME/lib/security/cacerts"
+          test -s "$store"
+          test -r "$store"
+          # SONAR_SCANNER_JAVA_OPTS is split on whitespace without quote handling, so the path must be plain.
+          case "$store" in *[[:space:]\"\']*) echo "trust store path needs quoting: refusing" >&2; exit 1;; esac
+          trust_option="-Djavax.net.ssl.trustStore=$store"
+          {
+            printf '%s\n' "JAVA_TOOL_OPTIONS=${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }$trust_option"
+            printf '%s\n' "SONAR_SCANNER_JAVA_OPTS=${SONAR_SCANNER_JAVA_OPTS:+$SONAR_SCANNER_JAVA_OPTS }$trust_option"
+            printf '%s\n' 'SONAR_SCANNER_SKIP_JRE_PROVISIONING=true'
+          } >> "$GITHUB_ENV"
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # Default ref: on a pull request this is the merge result, the same tree the
+          # smoke test measured coverage on, so line numbers and coverage agree.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.23.4
+          cache: npm
+          cache-dependency-path: packages/mundial-ui/package-lock.json
+
+      # The root app is plain JavaScript; packages/mundial-ui is TypeScript, and
+      # SonarJS's type-aware rules need its dependencies' type declarations.
+      - name: Install UI package dependencies for type-aware analysis
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: packages/mundial-ui
+
+      - name: Download coverage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage
+          path: coverage
+
+      - name: SonarQube scan (pull request)
+        if: github.event_name == 'pull_request'
+        uses: SonarSource/sonarqube-scan-action@7006c4492b2e0ee0f816d36501671557c97f5995 # v8.1.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarqube.blackflag.design
+        with:
+          args: >-
+            -Dsonar.pullrequest.key=${{ github.event.pull_request.number }}
+            -Dsonar.pullrequest.branch=${{ github.head_ref }}
+            -Dsonar.pullrequest.base=${{ github.base_ref }}
+            -Dsonar.scm.revision=${{ github.event.pull_request.head.sha }}
+            -Dsonar.javascript.node.maxspace=4096
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=300
+
+      - name: SonarQube scan (main)
+        if: github.event_name == 'push'
+        uses: SonarSource/sonarqube-scan-action@7006c4492b2e0ee0f816d36501671557c97f5995 # v8.1.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarqube.blackflag.design
+        with:
+          args: >-
+            -Dsonar.branch.name=${{ github.ref_name }}
+            -Dsonar.scm.revision=${{ github.sha }}
+            -Dsonar.javascript.node.maxspace=4096
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=300
+
+  # Factory policy: every merging PR must pass Sonar. Secretless forks fail closed;
+  # bring their changes onto an authorized same-repository branch for analysis.
+  sonar-required:
+    name: Sonar required
+    needs:
+      - smoke-test
+      - sonar
+    if: ${{ always() && ((github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'push' && github.ref_name == 'main')) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require successful Sonar analysis
+        env:
+          SONAR_RESULT: ${{ needs.sonar.result }}
+          TEST_RESULT: ${{ needs.smoke-test.result }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        # A Dependabot skip counts only when the tests passed: a failed test job also skips Sonar.
+        run: test "$SONAR_RESULT" = success || { test "$PR_AUTHOR" = "dependabot[bot]" && test "$SONAR_RESULT" = skipped && test "$TEST_RESULT" = success; }

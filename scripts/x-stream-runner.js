@@ -10,10 +10,11 @@
  * Docs: https://docs.x.com/x-api/fundamentals/handling-disconnections.md
  */
 
+const { randomInt } = require('node:crypto');
 const { streamPosts } = require('./x-stream');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const jitter = (ms) => ms + Math.floor(Math.random() * 1000); // de-sync simultaneous reconnects
+const jitter = (ms) => ms + randomInt(1000); // 0–999 ms, de-syncs simultaneous reconnects
 
 /**
  * Next backoff delay (ms) from the previous delay and the error.

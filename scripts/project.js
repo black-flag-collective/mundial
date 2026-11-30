@@ -20,6 +20,8 @@
 
 // World ranking + R32 seeding mirror the client (public/index.html this.rank /
 // this.r32) — kept in lockstep so the projected champion matches the bracket UI.
+const { outermostBraces } = require('./json-text');
+
 const RANK = {
   ESP: 1, ARG: 2, FRA: 3, ENG: 4, BRA: 5, POR: 6, NED: 7, BEL: 8, GER: 9, CRO: 10,
   MAR: 11, COL: 12, URU: 13, USA: 14, SUI: 15, JPN: 16, SEN: 17, MEX: 18, ECU: 19, AUT: 20,
@@ -195,9 +197,9 @@ function buildProjectionContext({ matches, phase }) {
 
 function parseAi(text) {
   if (!text) return null;
-  const m = String(text).match(/\{[\s\S]*\}/);
-  if (!m) return null;
-  let o; try { o = JSON.parse(m[0]); } catch { return null; }
+  const json = outermostBraces(String(text));
+  if (!json) return null;
+  let o; try { o = JSON.parse(json); } catch { return null; }
   if (!o || !o.rounds) return null;
   return o;
 }

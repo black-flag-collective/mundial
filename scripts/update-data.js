@@ -62,7 +62,14 @@ function mergeUpdate(current, update) {
   // Adding the context (g for group ties, round for knockout ties) keeps each
   // distinct fixture while still deduping the same match reported on two days
   // (this is what produced the duplicate BRA–HAI).
-  const pairKey = (x, y) => [x, y].sort().join('_');
+  // Same order as the default sort: compare as strings, by UTF-16 code unit.
+  const byCodeUnit = (p, q) => {
+    const a = String(p);
+    const b = String(q);
+    if (a < b) return -1;
+    return a > b ? 1 : 0;
+  };
+  const pairKey = (x, y) => [x, y].sort(byCodeUnit).join('_');
   const fixtureKey = (m) => pairKey(m.a, m.b) + '|' + (m.g || m.round || '');
   const knownPairs = new Set();
   data.dayMatches.forEach(ms => ms.forEach(m => knownPairs.add(fixtureKey(m))));

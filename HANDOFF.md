@@ -36,7 +36,7 @@ Browser ──GET /──────────► public/index.html + public/
                                injects dynamic `today` flag, returns JSON
                                └─ app's _loadLiveData() swaps in fresh data
 
-GitHub Action (.github/workflows/update-data.yml, every 30 min + manual)
+GitHub Action (.github/workflows/update-data.yml, manual since the tournament ended)
    └─ scripts/update-data.js  (needs FOOTBALL_DATA_TOKEN and/or ANTHROPIC_API_KEY)
         └─ provider chain (scripts/providers/): first available source wins
              ├─ PRIMARY  football-data.org (structured API, no LLM)
@@ -67,7 +67,7 @@ the updater workflow and fly.yml need the FLY_API_TOKEN repo secret.
 | `scripts/update-data.js` | Claude web-search updater. Run standalone: `node scripts/update-data.js` |
 | `scripts/buzz-engine.js` | Buzz engine (simulated source). Per-country `score`/`spike` from popularity + live-match state + procedural flares. Source-agnostic — swap in a real X adapter later. |
 | `scripts/smoke-test.js` | `npm test` — boots the server and asserts `/`, `/support.js`, `/api/data.json`, `/api/buzz.json` serve correctly. |
-| `.github/workflows/update-data.yml` | Scheduled (every 30 min) updater: runs the script and commits `matches.json` back to main. Needs `ANTHROPIC_API_KEY` repo secret. |
+| `.github/workflows/update-data.yml` | Manual updater (the schedule was removed when the tournament ended): runs the script and pushes a change to `data-correction` for a pull request into main. Needs `ANTHROPIC_API_KEY` repo secret. |
 | `Dockerfile` | Node 22.23.4 Alpine, pinned to `sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914` |
 | `fly.toml` | app=`mundial-buzz`, region=iad, 256MB, auto-stop when idle |
 | `.github/workflows/fly.yml` | Auto-deploy on push to main + manual dispatch |

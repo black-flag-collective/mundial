@@ -85,7 +85,9 @@ jobs:
     needs:
       - smoke-test
     # Secretless fork PRs are skipped here, so "Sonar required" fails closed for them.
-    if: ${{ (github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref_name == 'main') }}
+    # Dependabot pull requests receive no repository secrets, so they cannot
+    # authenticate to SonarQube; Sonar required accepts that one skip.
+    if: ${{ (github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.user.login != 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref_name == 'main') }}
     # Public repository: GitHub-hosted runners only, never the self-hosted pool.
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -231,4 +233,5 @@ jobs:
       - name: Require successful Sonar analysis
         env:
           SONAR_RESULT: ${{ needs.sonar.result }}
-        run: test "$SONAR_RESULT" = success
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: test "$SONAR_RESULT" = success || { test "$PR_AUTHOR" = "dependabot[bot]" && test "$SONAR_RESULT" = skipped; }

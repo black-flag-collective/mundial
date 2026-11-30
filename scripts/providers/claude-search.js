@@ -96,7 +96,7 @@ function parseResponseJson(text) {
   }
   // Fallback: look for a raw JSON object that mentions "new_days"
   const json = outermostBraces(text);
-  if (json && json.includes('"new_days"')) {
+  if (json?.includes('"new_days"')) {
     try { return JSON.parse(json); } catch { /* fall through */ }
   }
   return null;

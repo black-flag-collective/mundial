@@ -33,7 +33,7 @@
     "test:coverage": "c8 --reporter=lcov --reporter=text-summary npm test"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.14.0",
+    "@anthropic-ai/sdk": "^1.16.0",
     "@posthog/ai": "^7.21.0",
     "express": "^5.3.0",
     "posthog-node": "^5.74.0"
